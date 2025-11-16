@@ -279,6 +279,35 @@ if [[ "$pre" = [^][*?#^\|\<\>\\]#(\`[^\`]#\`|\$)*/* && "$compstate[quote]" != \'
   orig="${orig[1,(in:i:)/][1,-2]}"
   donepath=
   prepaths=( '' )
+elif [[ ( "$pre[1]" = / && "$pre[2]" = / ) || "$IPREFIX" = *// && "$compstate[quote]" = (|\`) ]]; then
+
+  # It begins with, or is prefixed by, `//': treat like `~/'
+  # The '//' expands to the monorepo src root, and everything after is just
+  # a regular path within that root.
+
+  # Compute realpath for monorepo expansion
+  local trees_base="${ZSH_MONOREPO_TREES_DIR:-${HOME:+$HOME/world/trees}}"
+  : ${trees_base:=/world/trees}
+  local tree="${ZSH_MONOREPO_DEFAULT_TREE:-root}"
+  # If PWD is under trees_base/<name>/..., prefer that <name>
+  if [[ -n "$PWD" && "$PWD" = ${trees_base}/* ]]; then
+    local after="${PWD#${trees_base}/}"
+    if [[ "$after" = */* ]]; then
+      tree="${after%%/*}"
+    elif [[ -n "$after" ]]; then
+      tree="$after"
+    fi
+  fi
+  
+  realpath="${trees_base}/${tree}/src/"
+  linepath="//"
+  if [[ "$pre[1]" = / && "$pre[2]" = / ]]; then
+    # Remove leading // from the word itself
+    pre="${pre#//}"
+    orig="${orig#//}"
+  fi
+  donepath=
+  prepaths=( '' )
 elif [[ "$pre[1]" = \~ && "$compstate[quote]" = (|\`) ]]; then
 
   # It begins with `~', so remember anything before the first slash to be able

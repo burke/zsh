@@ -119,6 +119,45 @@ prefork(LinkList list, int flags, int *ret_flags)
 	    unqueue_signals();
 	    return;
 	}
+	/* Expand world // paths for unquoted words before quote removal (like ~ tokenization).
+	 * Check the raw node data for // and expand if not quoted. Skip if path contains ':'. */
+	if (!incompfunc) {
+	    char *orig = (char *)getdata(node);
+	    /* Skip if the word starts with quote nulls (Dnull/Snull) indicating a quoted string */
+	    if (orig && orig[0] != Dnull && orig[0] != Snull && 
+		orig[0] == '/' && orig[1] == '/') {
+		/* Skip expansion if path contains ':' (used for path lists, build targets, etc) */
+		if (strchr(orig, ':'))
+		    goto skip_world_expansion;
+		char *rest = dupstring(orig + 2), *rp;
+		for (rp = rest; *rp; rp++)
+		    if (*rp == '^' || *rp == Hat)
+			*rp = '/';
+		char *trees_env = getsparam("ZSH_MONOREPO_TREES_DIR");
+		char *default_tree = getsparam("ZSH_MONOREPO_DEFAULT_TREE");
+		char *trees_base = (trees_env && *trees_env)
+		    ? dupstring(trees_env)
+		    : (home ? tricat(home, "/", "world/trees") : dupstring("/world/trees"));
+		char *tree = (default_tree && *default_tree) ? dupstring(default_tree) : dupstring("root");
+		if (pwd && *pwd) {
+		    char *tb_with_slash = tricat(trees_base, "/", "");
+		    int tblen = (int)strlen(tb_with_slash);
+		    if (strpfx(tb_with_slash, pwd) && (int)strlen(pwd) > tblen) {
+			char *after = pwd + tblen;
+			char *slash = strchr(after, '/');
+			if (slash && slash > after)
+			    tree = dupstrpfx(after, (int)(slash - after));
+			else if (*after)
+			    tree = dupstring(after);
+		    }
+		}
+		char *base = tricat(trees_base, "/", tree);
+		base = tricat(base, "/", "src/");
+		char *expanded = dyncat(base, rest);
+		setdata(node, expanded);
+	    }
+	}
+skip_world_expansion:
 	if (isset(SHFILEEXPANSION)) {
 	    /*
 	     * Here and below we avoid taking the address
@@ -802,6 +841,9 @@ filesubstr(char **namptr, int assign)
 	    *namptr = expn;
 	    return 1;
 	}
+    } else if (str[0] == '/' && str[1] == '/') {
+	/* World //... path expansion handled in prefork() */
+	return 0;
     }
     return 0;
 }

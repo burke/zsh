@@ -3205,6 +3205,11 @@ makecomplistflags(Compctl cc, char *s, int incmd, int compadd)
     lsl = strlen(lsuf);
     qlsuf = quotename(lsuf);
 
+    /* Treat leading '//' like '~': keep literal prefix in buffer */
+    int monorepo_pfx = 0;
+    if (!ic && lpl >= 2 && lpre[0] == '/' && lpre[1] == '/')
+        monorepo_pfx = 1;
+
     /* First check for ~.../... */
     if (ic == Tilde) {
 	for (p = lpre + lpl; p > lpre; p--)
@@ -3219,8 +3224,9 @@ makecomplistflags(Compctl cc, char *s, int incmd, int compadd)
     noreal = !delit;
     for (p = lpre; *p && *p != String && *p != Tick; p++);
     tt = ic && !ispar ? lpre + 1 : lpre;
-    rpre = (*p || *lpre == Tilde || *lpre == Equals) ?
-	(noreal = 0, getreal(tt)) :
+    /* For monorepo paths, expand like tilde to get realpath */
+    rpre = (*p || *lpre == Tilde || *lpre == Equals || monorepo_pfx) ?
+	(noreal = 0, getreal(monorepo_pfx ? lpre : tt)) :
 	dupstring(tt);
     qrpre = quotename(rpre);
 
@@ -3644,6 +3650,12 @@ makecomplistflags(Compctl cc, char *s, int incmd, int compadd)
 	rpre = dyncat((ic == Tilde) ? "~" : "=", rpre);
 	rpl++;
 	qrpre = dyncat((ic == Tilde) ? "~" : "=", qrpre);
+    }
+    if (monorepo_pfx) {
+	/* Reattach the '//' prefix for monorepo paths to keep them literal */
+	rpre = dyncat("//", rpre);
+	rpl += 2;
+	qrpre = dyncat("//", qrpre);
     }
     if (!ic && (cc->mask & CC_COMMPATH) && !*ppre && !*psuf) {
 	/* If we have to complete commands, add alias names, *

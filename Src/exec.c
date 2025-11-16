@@ -3222,7 +3222,22 @@ execcmd_exec(Estate state, Execcmd_params eparams,
 		 PREFORK_TYPESET : 0;
 
     if (args) {
-	if (eparams->htok)
+	/* Check if we need prefork: either we have tokens (htok), or we might have //
+	 * paths that need expansion (check args for unquoted //) */
+	int need_prefork = eparams->htok;
+	if (!need_prefork && args) {
+	    LinkNode n;
+	    for (n = firstnode(args); n; incnode(n)) {
+		char *arg = (char *)getdata(n);
+		/* Skip quote-prefixed args (Dnull/Snull) and check for plain // */
+		if (arg && arg[0] != Dnull && arg[0] != Snull && 
+		    arg[0] == '/' && arg[1] == '/') {
+		    need_prefork = 1;
+		    break;
+		}
+	    }
+	}
+	if (need_prefork)
 	    prefork(args, esprefork, NULL);
 	if (preargs)
 	    args = joinlists(preargs, args);
